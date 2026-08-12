@@ -1,0 +1,20 @@
+# 虛擬環境（千萬不要上傳，檔案極大且包含個人電腦設定）
+venv/
+env/
+ENV/
+.env/
+
+# Python 快取與編譯檔
+__pycache__/
+*.py[cod]
+*$py.class
+
+# macOS 系統自動產生的檔案
+.DS_Store
+
+# IDE / 編輯器暫存設定
+.vscode/
+.idea/
+
+# 執行紀錄與暫存
+*.log
