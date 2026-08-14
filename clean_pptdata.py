@@ -2,9 +2,9 @@ import os
 import re
 import pandas as pd
 
-# 支援讀取 data/ptt_data.csv 或根目錄下的 ptt_data.csv
 INPUT_FILE = "data/ptt_data.csv" if os.path.exists("data/ptt_data.csv") else "ptt_data.csv"
 OUTPUT_FILE = "data/ptt_data_cleaned.csv"
+SAMPLE_FILE = "data/ptt_data_cleaned_sample.csv"
 
 
 def clean_title(title):
@@ -16,7 +16,7 @@ def clean_title(title):
     if "[公告]" in title:
         return None
 
-    # 刪除 Re:、Fw: 
+    # 刪除 Re:、Fw:
     title = re.sub(r"^(re|fw):\s*", "", title, flags=re.IGNORECASE)
 
     # 刪除中括號及其內部文字
@@ -44,10 +44,13 @@ def main():
     df["title"] = df["title"].apply(clean_title)
     df_cleaned = df.dropna(subset=["title"])
 
+    # 儲存完整乾淨資料（本機訓練用）
     df_cleaned.to_csv(OUTPUT_FILE, index=False, encoding="utf-8-sig")
+    print(f"清洗完成！保留了 {len(df_cleaned)} 筆有效資料，已儲存至: {OUTPUT_FILE}")
 
-    print(f"清洗完成！保留了 {len(df_cleaned)} 筆有效資料")
-    print(f"已儲存至: {OUTPUT_FILE}")
+    # 儲存前 1000 筆 Sample（上傳 GitHub 用）
+    df_cleaned.head(1000).to_csv(SAMPLE_FILE, index=False, encoding="utf-8-sig")
+    print(f"已儲存 1000 筆範例資料至: {SAMPLE_FILE}")
 
 
 if __name__ == "__main__":

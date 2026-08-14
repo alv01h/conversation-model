@@ -16,5 +16,19 @@ __pycache__/
 .vscode/
 .idea/
 
-# 執行紀錄與暫存
+# 執行紀錄與日誌
 *.log
+
+# ==========================================
+# 資料集設定（大檔案留本機，GitHub 只放 1000 筆 Sample）
+# ==========================================
+# 忽略本機完整的大資料集（幾十萬筆）
+data/ptt_data.csv
+data/ptt_data_cleaned.csv
+data/ptt_data_tokenized.csv
+ptt_data.csv
+ptt_data_cleaned.csv
+
+# 允許上傳所有 1000 筆的 Sample 檔案
+!data/*sample*.csv
+!data/*_sample.csv

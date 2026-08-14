@@ -148,6 +148,16 @@ def main():
     print(f"總耗時: {hours} 小時 {minutes} 分 {seconds} 秒")
     print(f"檔案儲存至: {OUTPUT_FILE}")
 
+    # 自動產生 1000 筆 Sample 檔案供 GitHub 上傳
+    try:
+        import pandas as pd
+        sample_path = "data/ptt_data_sample.csv"
+        df_sample = pd.read_csv(OUTPUT_FILE, nrows=1000)
+        df_sample.to_csv(sample_path, index=False, encoding="utf-8-sig")
+        print(f"已儲存 1000 筆範例檔案至: {sample_path}")
+    except Exception as e:
+        print(f"產生範例檔案時提示: {e}")
+
 
 if __name__ == "__main__":
     main()
