@@ -3,82 +3,150 @@ import time
 import requests
 from bs4 import BeautifulSoup
 
-# ==========================================
-# 1. 基本設定（想抓的看板與頁數）
-# ==========================================
-BOARDS = ["Stock", "Baseball", "Lifeismoney"]  # 股市板、棒球板、省錢板
-PAGES = 20                                     # 每個看板往前爬取 20 頁
-OUTPUT_FILE = "ptt_data.csv"                   # 輸出的 CSV 檔案名稱
+import os
+
+# 股票板 (Stock)、棒球板 (Baseball)、西洽板 (C_Chat)
+BOARDS = ["Stock", "Baseball", "C_Chat"]
+
+# 每個看板目標收集筆數（20 萬筆）
+TARGET_ARTICLES_PER_BOARD = 200000
+
+# 輸出檔案名稱（統一存放在 data 資料夾）
+OUTPUT_FILE = "data/ptt_data.csv"
 
 # 模擬瀏覽器身分 + 跳過 18 歲年齡確認
-HEADERS = {"User-Agent": "Mozilla/5.0"}
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+}
 COOKIES = {"over18": "1"}
 
+# 請求逾時（秒）與禮貌延遲（秒）
+REQUEST_TIMEOUT = 5
+REQUEST_DELAY = 0.05  # 每次請求停頓 0.05 秒，避免被 PTT 伺服器判定為攻擊
+
 
 # ==========================================
-# 2. 爬蟲功能函式
+# 2. 爬蟲核心功能函式
 # ==========================================
-def get_latest_page(board):
-    """取得該看板最新一頁的頁碼"""
+def get_latest_page(session, board):
     url = f"https://www.ptt.cc/bbs/{board}/index.html"
-    res = requests.get(url, headers=HEADERS, cookies=COOKIES)
-    soup = BeautifulSoup(res.text, "html.parser")
+    for retry in range(2):
+        try:
+            res = session.get(url, headers=HEADERS, cookies=COOKIES, timeout=REQUEST_TIMEOUT)
+            if res.status_code == 200:
+                soup = BeautifulSoup(res.text, "html.parser")
+                prev_link = soup.find("a", string=lambda text: text and "上頁" in text)["href"]
+                prev_page = int(prev_link.split("index")[1].split(".html")[0])
+                return prev_page + 1
+        except Exception as e:
+            print(f"[{board}] 取得最新頁碼重試中 ({retry + 1}/3)... 錯誤: {e}")
+            time.sleep(1)
+    return None
 
-    # 找到「上頁」按鈕（它的連結通常長這樣：/bbs/Stock/index10308.html）
-    prev_link = soup.find("a", string=lambda text: text and "上頁" in text)["href"]
-    # 提取其中的數字並 + 1，就是最新頁碼
-    prev_page = int(prev_link.split("index")[1].split(".html")[0])
-    return prev_page + 1
 
+def crawl_board(session, board, writer, csv_file, target_count=200000):
+    """
+    爬取單一看板直到達到目標筆數或抓到第 1 頁
+    - 即時寫入 CSV 檔案（即使中斷資料也不會遺失）
+    - 連線異常自動跳過並繼續
+    """
+    latest_page = get_latest_page(session, board)
+    if not latest_page:
+        print(f"❌ [{board}] 無法取得最新頁碼，跳過\n")
+        return 0
 
-def crawl_board(board, pages=20):
-    """爬取單一看板的標題"""
-    latest_page = get_latest_page(board)
-    print(f"[{board}] 最新頁碼: {latest_page}，開始往前抓取 {pages} 頁...")
+    print(f"🚀 [{board}] 最新為第 {latest_page} 頁，目標抓取: {target_count:,} 筆...")
 
-    data = []
-    for i in range(pages):
-        page_num = latest_page - i
-        url = f"https://www.ptt.cc/bbs/{board}/index{page_num}.html"
+    board_collected = 0
+    current_page = latest_page
+    start_time = time.time()
 
-        res = requests.get(url, headers=HEADERS, cookies=COOKIES)
-        soup = BeautifulSoup(res.text, "html.parser")
+    while current_page >= 1 and board_collected < target_count:
+        url = f"https://www.ptt.cc/bbs/{board}/index{current_page}.html"
 
-        # 抓取該頁所有文章的標題
-        for item in soup.select("div.r-ent"):
-            title_tag = item.select_one("div.title a")
-            if title_tag:
-                title = title_tag.text.strip()
-                # 排除已被作者或板主刪除的文章
-                if not title.startswith("(本文已被刪除)"):
-                    data.append({"label": board, "title": title})
+        try:
+            res = session.get(url, headers=HEADERS, cookies=COOKIES, timeout=REQUEST_TIMEOUT)
+            if res.status_code == 200:
+                soup = BeautifulSoup(res.text, "html.parser")
+                page_rows = []
 
-        time.sleep(0.1)  # 每次請求停頓 0.1 秒，禮貌爬蟲
+                # 抓取標題
+                for item in soup.select("div.r-ent"):
+                    title_tag = item.select_one("div.title a")
+                    if title_tag:
+                        title = title_tag.text.strip()
 
-    print(f"[{board}] 抓取完成，共取得 {len(data)} 筆標題\n")
-    return data
+                        if title and not title.startswith("(本文已被刪除)"):
+                            page_rows.append({"label": board, "title": title})
+
+                if page_rows:
+                    #寫入 CSV 
+                    writer.writerows(page_rows)
+                    board_collected += len(page_rows)
+
+        except Exception:
+            pass
+
+        # 每 50 頁回報進度，刷入磁碟 (flush)
+        if (latest_page - current_page + 1) % 50 == 0 or board_collected >= target_count:
+            csv_file.flush()
+            elapsed = time.time() - start_time
+            speed = board_collected / elapsed if elapsed > 0 else 0
+            progress = (board_collected / target_count) * 100
+            print(
+                f"  [{board}] 頁碼: {current_page:<6} | "
+                f"已收集: {board_collected:>7,}/{target_count:,} 篇 ({progress:5.1f}%) | "
+                f"速度: {speed:5.1f} 篇/秒"
+            )
+
+        current_page -= 1
+        time.sleep(REQUEST_DELAY)
+
+    # 確保資料寫入
+    csv_file.flush()
+    print(f"✅ [{board}] 抓取完成，共取得 {board_collected:,} 筆標題\n")
+    return board_collected
 
 
 # ==========================================
-# 3. 主程式流程（執行並存檔）
+# 3. 主程式流程
 # ==========================================
 def main():
-    all_data = []
-    print("=== 開始爬取 PTT 看板標題 ===")
+    print("==========================================")
+    print("        PTT 大規模資料爬蟲啟動")
+    print(f"目標看板: {', '.join(BOARDS)}")
+    print(f"每板目標: {TARGET_ARTICLES_PER_BOARD:,} 筆")
+    print(f"輸出檔案: {OUTPUT_FILE}")
+    print("==========================================\n")
 
-    for board in BOARDS:
-        board_data = crawl_board(board, pages=PAGES)
-        all_data.extend(board_data)
+    total_start = time.time()
+    total_collected = 0
 
-    # 儲存成 CSV 檔案 (utf-8-sig 可避免 Excel 開啟時中文亂碼)
-    with open(OUTPUT_FILE, "w", newline="", encoding="utf-8-sig") as f:
-        writer = csv.DictWriter(f, fieldnames=["label", "title"])
-        writer.writeheader()
-        writer.writerows(all_data)
+    with requests.Session() as session:
+        # 開 CSV 
+        with open(OUTPUT_FILE, "w", newline="", encoding="utf-8-sig") as csv_file:
+            writer = csv.DictWriter(csv_file, fieldnames=["label", "title"])
+            writer.writeheader()
 
-    print("=== 全部完成！ ===")
-    print(f"總共收集: {len(all_data)} 筆資料")
-    print(f"已儲存至: {OUTPUT_FILE}")
+            for board in BOARDS:
+                count = crawl_board(
+                    session=session,
+                    board=board,
+                    writer=writer,
+                    csv_file=csv_file,
+                    target_count=TARGET_ARTICLES_PER_BOARD,
+                )
+                total_collected += count
+
+    total_elapsed = time.time() - total_start
+    hours = int(total_elapsed // 3600)
+    minutes = int((total_elapsed % 3600) // 60)
+    seconds = int(total_elapsed % 60)
+
+    print("完成")
+    print(f"總共收集: {total_collected:,} 筆資料")
+    print(f"總耗時: {hours} 小時 {minutes} 分 {seconds} 秒")
+    print(f"檔案儲存至: {OUTPUT_FILE}")
 
 
 if __name__ == "__main__":
