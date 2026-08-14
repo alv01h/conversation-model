@@ -5,16 +5,16 @@ from bs4 import BeautifulSoup
 
 import os
 
-# 股票板 (Stock)、棒球板 (Baseball)、西洽板 (C_Chat)
+# Stock、Baseball、C_Chat
 BOARDS = ["Stock", "Baseball", "C_Chat"]
 
-# 每個看板目標收集筆數（20 萬筆）
+# 每板目標
 TARGET_ARTICLES_PER_BOARD = 200000
 
 # 輸出檔案名稱（統一存放在 data 資料夾）
 OUTPUT_FILE = "data/ptt_data.csv"
 
-# 模擬瀏覽器身分 + 跳過 18 歲年齡確認
+# 跳過 18 歲
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 }
@@ -22,11 +22,11 @@ COOKIES = {"over18": "1"}
 
 # 請求逾時（秒）與禮貌延遲（秒）
 REQUEST_TIMEOUT = 5
-REQUEST_DELAY = 0.05  # 每次請求停頓 0.05 秒，避免被 PTT 伺服器判定為攻擊
+REQUEST_DELAY = 0.08  #sleep time
 
 
 # ==========================================
-# 2. 爬蟲核心功能函式
+# 爬蟲核心功能函式
 # ==========================================
 def get_latest_page(session, board):
     url = f"https://www.ptt.cc/bbs/{board}/index.html"
@@ -55,7 +55,7 @@ def crawl_board(session, board, writer, csv_file, target_count=200000):
         print(f"❌ [{board}] 無法取得最新頁碼，跳過\n")
         return 0
 
-    print(f"🚀 [{board}] 最新為第 {latest_page} 頁，目標抓取: {target_count:,} 筆...")
+    print(f" [{board}] 最新為第 {latest_page} 頁，目標抓取: {target_count:,} 筆...")
 
     board_collected = 0
     current_page = latest_page
@@ -109,11 +109,11 @@ def crawl_board(session, board, writer, csv_file, target_count=200000):
 
 
 # ==========================================
-# 3. 主程式流程
+# 主程式流程
 # ==========================================
 def main():
     print("==========================================")
-    print("        PTT 大規模資料爬蟲啟動")
+    print("        PTT 資料爬蟲啟動")
     print(f"目標看板: {', '.join(BOARDS)}")
     print(f"每板目標: {TARGET_ARTICLES_PER_BOARD:,} 筆")
     print(f"輸出檔案: {OUTPUT_FILE}")

@@ -8,7 +8,7 @@ OUTPUT_FILE = "data/ptt_data_cleaned.csv"
 
 
 def clean_title(title):
-    # 確保是字串格式
+    # 確保是字串
     if not isinstance(title, str):
         return None
 
@@ -16,7 +16,7 @@ def clean_title(title):
     if "[公告]" in title:
         return None
 
-    # 刪除 Re:、Fw: 等前綴詞（不分大小寫）
+    # 刪除 Re:、Fw: 
     title = re.sub(r"^(re|fw):\s*", "", title, flags=re.IGNORECASE)
 
     # 刪除中括號及其內部文字
