@@ -32,3 +32,9 @@ ptt_data_cleaned.csv
 # 允許上傳所有 1000 筆的 Sample 檔案
 !data/*sample*.csv
 !data/*_sample.csv
+
+# 忽略訓練產出的模型檔案（體積高達數百 MB，留本機使用，不上傳 GitHub）
+*.model
+*.model.*
+*.npy
+*.pkl
