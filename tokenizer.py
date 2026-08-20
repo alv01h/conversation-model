@@ -1,4 +1,5 @@
 import os
+import re
 import time
 from multiprocessing import Pool, cpu_count
 # pyrefly: ignore [missing-import]
@@ -11,34 +12,45 @@ INPUT_FILE = "data/ptt_data_cleaned.csv"
 OUTPUT_FILE = "data/ptt_data_tokenized.csv"
 SAMPLE_FILE = "data/ptt_data_tokenized_sample.csv"
 
-# 停用詞性
-STOP_POS = {"p", "c", "u", "e", "w", "r", "y", "m", "q", "o", "t"}
+# 停用詞性 (p:介詞, c:連詞, u:助詞, e:嘆詞, w:標點, y:語氣詞, o:擬聲詞)
+STOP_POS = {"p", "c", "u", "e", "w", "y", "o"}
 
 
 def init_worker():
-    """每個子行程啟動時載入字典"""
+    """每個子行程啟動時載入繁體字典與自訂詞庫"""
     jieba.set_dictionary("dict.txt")
+    if os.path.exists("user_dict.txt"):
+        jieba.load_userdict("user_dict.txt")
 
 
 def tokenize_text(text):
-    """單句斷詞與詞性過濾"""
+    """單句斷詞、詞性過濾與標點符號清除"""
     if not isinstance(text, str):
         return ""
     
-    # HMM=False 可以再大幅提升 2~3 倍速度，若需要精準人名可改回預設
     words = pseg.lcut(text, HMM=False)
     
     valid_words = []
     for w in words:
         word = w.word.strip()
         flag = w.flag
+        
         if not word:
             continue
+        
+        # 1. 過濾停用詞性
         if flag in STOP_POS or flag[0] in STOP_POS:
             continue
+            
+        # 2. 正則過濾：刪除純標點符號與特殊符號 (如 / ! ！ % ％ 《 》 ｢ ｣ 等)
+        # 只保留含有「中文、英文字母、數字」的詞彙
+        if re.match(r"^[^\u4e00-\u9fa5a-zA-Z0-9]+$", word):
+            continue
+            
         valid_words.append(word)
         
     return " ".join(valid_words)
+
 
 
 def main():

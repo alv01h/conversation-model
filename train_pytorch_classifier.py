@@ -1,4 +1,5 @@
 import os
+import re
 import joblib
 import numpy as np
 import pandas as pd
@@ -85,24 +86,25 @@ def prepare_data():
     return X_train, X_test, y_train, y_test, d2v_model, le
 
 
-# ==========================================
-# 4. 即時推論函式 (輸入句子預測看板)
-# ==========================================
+# 精準停用詞
+STOP_WORDS = {"的", "了", "在", "是", "我", "你", "他", "這", "那", "和", "與", "或", "等", "於", "也", "就", "都", "呢", "吧", "啊"}
+
+
 def predict_sentence(text, d2v_model, model, le):
     model.eval()
     
-    # 1. 斷詞與詞性過濾
-    words = pseg.lcut(text, HMM=False)
-    valid_words = [
-        w.word.strip() for w in words 
-        if w.word.strip() and (w.flag not in STOP_POS and w.flag[0] not in STOP_POS)
-    ]
-    
-    # 2. Doc2Vec 轉向量
+    # 使用與 tokenizer.py 一致的純 jieba.lcut，避免 pseg 誤標為 'x' 導致句子被抹除
+    words = jieba.lcut(text)
+    valid_words = []
+    for w in words:
+        word = w.strip()
+        if not word or word in STOP_WORDS or re.match(r"^[^\u4e00-\u9fa5a-zA-Z0-9]+$", word):
+            continue
+        valid_words.append(word)
+        
     vec = d2v_model.infer_vector(valid_words)
-    input_tensor = torch.tensor(vec, dtype=torch.float32).unsqueeze(0).to(device)
+    input_tensor = torch.from_numpy(vec).float().unsqueeze(0).to(device)
     
-    # 3. 模型預測
     with torch.no_grad():
         logits = model(input_tensor)
         probs = torch.softmax(logits, dim=1).cpu().numpy()[0]
@@ -110,11 +112,11 @@ def predict_sentence(text, d2v_model, model, le):
         pred_label = le.inverse_transform([pred_idx])[0]
 
     print(f"\n 測試句子: 「{text}」")
-    print(f"過濾詞彙: {valid_words}")
+    print(f"過濾後的標題: {' '.join(valid_words)}")
     print(f"預測看板: 【{pred_label}】")
-    print("各看板機率:")
     for label, prob in zip(le.classes_, probs):
         print(f"   - {label:<12}: {prob * 100:.2f}%")
+
 
 
 # ==========================================
@@ -194,9 +196,9 @@ def main():
     print("推論測試")
     print("=" * 50)
     test_sentences = [
-        "台積電第三季法說會營收創新高，外資大買",
-        "大谷翔平敲出第45號全壘打，道奇逆轉勝",
-        "全家便利商店霜淇淋買一送一限時優惠"
+        "花蓮菁英盃籃球賽 銘傳男籃再闖冠軍戰",
+        "米津玄師 驀然回首真人版 友情演奏",
+        "寧可認賠也要退場？預售屋解約量恐連續"
     ]
     for s in test_sentences:
         predict_sentence(s, d2v_model, model, le)
