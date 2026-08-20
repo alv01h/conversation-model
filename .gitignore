@@ -38,3 +38,4 @@ ptt_data_cleaned.csv
 *.model.*
 *.npy
 *.pkl
+*.pth

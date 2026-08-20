@@ -12,7 +12,7 @@ OUTPUT_FILE = "data/ptt_data_tokenized.csv"
 SAMPLE_FILE = "data/ptt_data_tokenized_sample.csv"
 
 # 停用詞性
-STOP_POS = {"p", "c", "u", "d", "e", "w", "r", "y", "m", "q", "o", "t", "x"}
+STOP_POS = {"p", "c", "u", "e", "w", "r", "y", "m", "q", "o", "t"}
 
 
 def init_worker():
